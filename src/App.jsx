@@ -11,40 +11,73 @@ import {
 } from './scoringUtils';
 import { WeatherIcon, getWeatherInfo } from './weatherIcons';
 
-// --- Gauge Component ---
+// --- Wind direction helper ---
+function windDirLabel(deg) {
+  if (deg == null) return '';
+  const dirs = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
+  return dirs[Math.round(deg / 22.5) % 16];
+}
+
+// --- Gauge Component (SVG arc) ---
 function SapGauge({ score, label, color }) {
-  const percentage = (score / 10) * 100;
-  const rotation = (percentage / 100) * 180;
+  const percentage = score / 10;
   const [from, to] = getScoreGradient(score);
+
+  // SVG arc parameters
+  const cx = 104, cy = 100, r = 80;
+  const strokeW = 14;
+  // Semicircle arc length = pi * r
+  const arcLen = Math.PI * r;
+  const filledLen = arcLen * percentage;
+  // Needle angle: 0% = -180deg (left), 100% = 0deg (right)
+  const needleAngle = -180 + percentage * 180;
+  const needleRad = (needleAngle * Math.PI) / 180;
+  const needleLen = r - 8;
+  const nx = cx + needleLen * Math.cos(needleRad);
+  const ny = cy + needleLen * Math.sin(needleRad);
+  const gradId = 'gaugeGrad';
 
   return (
     <div className="flex flex-col items-center">
-      <div className="relative w-52 h-28 overflow-hidden">
-        <div
-          className="absolute inset-0 rounded-t-full border-[12px] border-white/10"
-          style={{ borderBottom: 'none' }}
+      <svg viewBox="0 0 208 115" className="w-52 h-auto" overflow="visible">
+        <defs>
+          <linearGradient id={gradId} x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stopColor={from} />
+            <stop offset="100%" stopColor={to} />
+          </linearGradient>
+        </defs>
+        {/* Background arc */}
+        <path
+          d={`M ${cx - r} ${cy} A ${r} ${r} 0 0 1 ${cx + r} ${cy}`}
+          fill="none"
+          stroke="rgba(255,255,255,0.1)"
+          strokeWidth={strokeW}
+          strokeLinecap="round"
         />
-        <div
-          className="absolute inset-0 rounded-t-full border-[12px] origin-bottom"
-          style={{
-            borderColor: color,
-            borderBottom: 'none',
-            clipPath: `polygon(0 100%, 0 0, ${Math.min(rotation / 180 * 100, 100)}% 0, 50% 100%)`,
-          }}
+        {/* Filled arc */}
+        <path
+          d={`M ${cx - r} ${cy} A ${r} ${r} 0 0 1 ${cx + r} ${cy}`}
+          fill="none"
+          stroke={`url(#${gradId})`}
+          strokeWidth={strokeW}
+          strokeLinecap="round"
+          strokeDasharray={`${filledLen} ${arcLen}`}
+          style={{ transition: 'stroke-dasharray 0.7s ease-out' }}
         />
-        <div
-          className="absolute bottom-0 left-1/2 w-1 h-24 origin-bottom transition-transform duration-700 ease-out"
-          style={{
-            background: `linear-gradient(to top, ${from}, ${to})`,
-            transform: `translateX(-50%) rotate(${rotation - 90}deg)`,
-            borderRadius: '2px',
-          }}
+        {/* Needle */}
+        <line
+          x1={cx}
+          y1={cy}
+          x2={nx}
+          y2={ny}
+          stroke={color}
+          strokeWidth="2.5"
+          strokeLinecap="round"
+          style={{ transition: 'x2 0.7s ease-out, y2 0.7s ease-out' }}
         />
-        <div
-          className="absolute bottom-0 left-1/2 -translate-x-1/2 translate-y-1/2 w-4 h-4 rounded-full"
-          style={{ backgroundColor: color, boxShadow: `0 0 12px ${color}80` }}
-        />
-      </div>
+        {/* Center dot */}
+        <circle cx={cx} cy={cy} r="5" fill={color} style={{ filter: `drop-shadow(0 0 6px ${color}80)` }} />
+      </svg>
       <div className="mt-3 text-center">
         <span className="text-5xl font-extrabold" style={{ color }}>
           {score}
@@ -57,6 +90,105 @@ function SapGauge({ score, label, color }) {
       >
         {label}
       </span>
+    </div>
+  );
+}
+
+// --- Current Conditions ---
+function CurrentConditions({ current, station, gridPoint }) {
+  if (!current) return null;
+
+  const weatherInfo = getWeatherInfo(current.weatherCode);
+  const time = new Date(current.time);
+  const timeStr = time.toLocaleTimeString('en-US', {
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+
+  return (
+    <div
+      className="rounded-2xl border border-white/10 backdrop-blur-sm overflow-hidden"
+      style={{ backgroundColor: 'rgba(255,255,255,0.05)' }}
+    >
+      <div className="px-4 py-3">
+        <div className="flex items-center justify-between mb-3">
+          <span className="text-white/70 text-sm font-medium">Current Conditions</span>
+          <span className="text-white/30 text-xs">{timeStr}</span>
+        </div>
+
+        {/* Main current weather row */}
+        <div className="flex items-center gap-4 mb-3">
+          <WeatherIcon code={current.weatherCode} className="w-14 h-14 shrink-0" />
+          <div className="flex-1">
+            <div className="text-3xl font-bold text-white">
+              {Math.round(current.temperature)}°F
+            </div>
+            <div className="text-white/50 text-sm">{weatherInfo.label}</div>
+          </div>
+          <div className="text-right space-y-0.5">
+            <div className="text-white/60 text-xs">
+              Feels like <span className="text-white/80 font-medium">{Math.round(current.feelsLike)}°</span>
+            </div>
+            <div className="text-white/60 text-xs">
+              Humidity <span className="text-white/80 font-medium">{current.humidity}%</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Detail row */}
+        <div className="flex items-center gap-3 py-2 px-3 rounded-lg bg-white/5 text-xs">
+          {/* Wind */}
+          <div className="flex items-center gap-1">
+            <svg className="w-3.5 h-3.5 text-white/40" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
+              <path d="M14 5l-1.5 1.5M9.5 8.5L8 10m6-5l2.5 2.5M8 10l-3 3m11-8l3 3M5 13l-2 2m14-8l1 1M3 15l1 1" strokeLinecap="round" />
+            </svg>
+            <span className="text-white/70">
+              {windDirLabel(current.windDirection)} {Math.round(current.windSpeed)} mph
+            </span>
+          </div>
+          {/* Gusts */}
+          {current.windGusts > 0 && (
+            <>
+              <span className="text-white/20">|</span>
+              <span className="text-white/50">Gusts {Math.round(current.windGusts)} mph</span>
+            </>
+          )}
+          {/* Cloud cover */}
+          <span className="text-white/20">|</span>
+          <div className="flex items-center gap-1">
+            <svg className="w-3.5 h-3.5 text-white/40" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="1.5">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M3 15a4 4 0 004 4h9a5 5 0 10-.1-9.999 5.002 5.002 0 10-9.78 2.096A4.001 4.001 0 003 15z" />
+            </svg>
+            <span className="text-white/70">{current.cloudCover}%</span>
+          </div>
+          {/* Precipitation */}
+          {current.precipitation > 0 && (
+            <>
+              <span className="text-white/20">|</span>
+              <span className="text-blue-300">{Math.round(current.precipitation * 100) / 100}" precip</span>
+            </>
+          )}
+        </div>
+
+        {/* Station info */}
+        {station && (
+          <div className="mt-3 flex items-start gap-2 py-2 px-3 rounded-lg bg-white/5">
+            <svg className="w-3.5 h-3.5 text-white/30 mt-0.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="1.5">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M15 10.5a3 3 0 11-6 0 3 3 0 016 0z" />
+              <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 1115 0z" />
+            </svg>
+            <div className="text-xs text-white/40 leading-relaxed">
+              <span className="text-white/60 font-medium">{station.name}</span>
+              {' '}({station.id}) &bull; {station.distanceMi} mi from farm
+              {gridPoint && (
+                <span className="block text-white/25 mt-0.5">
+                  Model grid point: {gridPoint.lat.toFixed(3)}°, {gridPoint.lon.toFixed(3)}° &bull; Elev {Math.round(gridPoint.elevation * 3.281)} ft
+                </span>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
     </div>
   );
 }
@@ -532,7 +664,7 @@ export default function App() {
     () => localStorage.getItem('rnr_weather') !== 'false'
   );
 
-  const { days, location, loading, error, refetch } = useWeather(zip);
+  const { days, location, currentWeather, station, gridPoint, loading, error, refetch } = useWeather(zip);
 
   useEffect(() => {
     localStorage.setItem('rnr_zip', zip);
@@ -688,6 +820,11 @@ export default function App() {
                 </div>
               )}
             </section>
+
+            {/* Current Conditions */}
+            <div className="mb-6">
+              <CurrentConditions current={currentWeather} station={station} gridPoint={gridPoint} />
+            </div>
 
             {/* Legend + Yield Calculator */}
             <div className="space-y-3 mb-6">
