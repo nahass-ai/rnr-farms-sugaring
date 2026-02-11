@@ -1,0 +1,25 @@
+@import "tailwindcss";
+
+@theme {
+  --color-forest: #2E7D32;
+  --color-forest-dark: #1B5E20;
+  --color-forest-light: #4CAF50;
+  --color-gold: #FFD700;
+  --color-gold-dark: #FFC107;
+  --color-farm-red: #D32F2F;
+  --color-farm-red-light: #EF5350;
+  --color-sap-poor: #D32F2F;
+  --color-sap-fair: #F57C00;
+  --color-sap-good: #FFC107;
+  --color-sap-great: #8BC34A;
+  --color-sap-excellent: #2E7D32;
+  --font-family-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+}
+
+body {
+  margin: 0;
+  background: linear-gradient(160deg, #1a1a2e 0%, #16213e 40%, #0f3d0f 100%);
+  min-height: 100vh;
+  font-family: var(--font-family-sans);
+  color: #f0f0f0;
+}
